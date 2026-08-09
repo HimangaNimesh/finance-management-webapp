@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
@@ -62,41 +62,130 @@ export function StatsChart({
     }).format(value)
   }
 
+  // Pre-calculate label offsets to prevent overlap
+  const labelOffsets = useMemo(() => {
+    let startAngle = 0; // Recharts Pie default startAngle is 0 (3 o'clock)
+    
+    // Calculate expected midAngle and natural Y for each slice
+    const items = currentData.map((d, i) => {
+      const angle = (d.value / total) * 360;
+      const midAngle = startAngle + angle / 2;
+      startAngle += angle;
+      
+      const isLeft = Math.cos(-midAngle * Math.PI / 180) < 0;
+      const naturalY = 82.5 * 1.15 * Math.sin(-midAngle * Math.PI / 180);
+      
+      return { index: i, midAngle, isLeft, naturalY, resolvedY: naturalY, yOffset: 0 };
+    });
+    
+    const lefts = items.filter(d => d.isLeft);
+    const rights = items.filter(d => !d.isLeft);
+    
+    // Sort from top to bottom (Y increases downwards in SVG)
+    lefts.sort((a, b) => a.naturalY - b.naturalY);
+    rights.sort((a, b) => a.naturalY - b.naturalY);
+    
+    const resolveCollisions = (arr: typeof items) => {
+      if (arr.length === 0) return;
+      const MIN_SPACING = 26;
+      
+      let currentY = arr[0].naturalY;
+      arr[0].resolvedY = currentY;
+      
+      for (let i = 1; i < arr.length; i++) {
+        let natY = arr[i].naturalY;
+        if (natY < currentY + MIN_SPACING) {
+          natY = currentY + MIN_SPACING;
+        }
+        arr[i].resolvedY = natY;
+        currentY = natY;
+      }
+      
+      // Center the block vertically if it got pushed down too far
+      const natCenter = (arr[0].naturalY + arr[arr.length - 1].naturalY) / 2;
+      const resCenter = (arr[0].resolvedY + arr[arr.length - 1].resolvedY) / 2;
+      const shift = natCenter - resCenter;
+      
+      arr.forEach(d => {
+        d.resolvedY += shift;
+        d.yOffset = d.resolvedY - d.naturalY;
+      });
+    };
+    
+    resolveCollisions(lefts);
+    resolveCollisions(rights);
+    
+    const offsets: Record<number, number> = {};
+    items.forEach(d => {
+      offsets[d.index] = d.yOffset;
+    });
+    
+    return offsets;
+  }, [currentData, total]);
+
   const renderCustomizedLabel = (props: any) => {
-    const { cx, cy, midAngle, outerRadius, percent, name, fill } = props;
+    const { cx, cy, midAngle, outerRadius, percent, name, index } = props;
     const RADIAN = Math.PI / 180;
     
-    // Positioning logic to put labels on the outside
-    const radius = outerRadius * 1.2;
-    const x = cx + radius * Math.cos(-midAngle * RADIAN);
-    const y = cy + radius * Math.sin(-midAngle * RADIAN);
-    const textAnchor = x > cx ? 'start' : 'end';
+    const isLeft = Math.cos(-midAngle * RADIAN) < 0;
+    const yOffset = labelOffsets[index] || 0;
     
-    if (percent < 0.02) return null; // Don't show labels for tiny slices
-
+    const finalY = cy + (outerRadius * 1.15) * Math.sin(-midAngle * RADIAN) + yOffset;
+    const finalX = cx + (outerRadius * 1.35) * (isLeft ? -1 : 1);
+    
+    const textAnchor = isLeft ? 'end' : 'start';
+    
     return (
       <g>
         <text 
-          x={x} 
-          y={y - 8} 
+          x={finalX + (isLeft ? -5 : 5)} 
+          y={finalY - 7} 
           fill="var(--foreground)" 
           textAnchor={textAnchor} 
           dominantBaseline="central"
-          className="text-xs font-semibold"
+          className="text-[11px] font-semibold"
         >
           {name.length > 15 ? name.substring(0, 15) + '...' : name}
         </text>
         <text 
-          x={x} 
-          y={y + 8} 
+          x={finalX + (isLeft ? -5 : 5)} 
+          y={finalY + 7} 
           fill="var(--foreground)" 
           textAnchor={textAnchor} 
           dominantBaseline="central"
-          className="text-xs"
+          className="text-[11px] opacity-80"
         >
           {`${(percent * 100).toFixed(1)} %`}
         </text>
       </g>
+    );
+  };
+
+  const renderCustomizedLabelLine = (props: any) => {
+    const { cx, cy, midAngle, outerRadius, percent, index } = props;
+    const RADIAN = Math.PI / 180;
+    
+    const sx = cx + outerRadius * Math.cos(-midAngle * RADIAN);
+    const sy = cy + outerRadius * Math.sin(-midAngle * RADIAN);
+    
+    const isLeft = Math.cos(-midAngle * RADIAN) < 0;
+    const yOffset = labelOffsets[index] || 0;
+    
+    const finalY = cy + (outerRadius * 1.15) * Math.sin(-midAngle * RADIAN) + yOffset;
+    const finalX = cx + (outerRadius * 1.35) * (isLeft ? -1 : 1);
+    
+    // Control point for smooth bezier curve
+    const cx1 = cx + (outerRadius * 1.1) * Math.cos(-midAngle * RADIAN);
+    const cy1 = finalY;
+
+    return (
+      <path 
+        d={`M${sx},${sy} Q${cx1},${cy1} ${finalX},${finalY}`}
+        fill="none"
+        stroke="var(--foreground)" 
+        strokeOpacity={0.3} 
+        strokeWidth={1} 
+      />
     );
   };
 
@@ -174,7 +263,7 @@ export function StatsChart({
                     data={currentData}
                     cx="50%"
                     cy="50%"
-                    outerRadius="70%"
+                    outerRadius="55%"
                     paddingAngle={0}
                     dataKey="value"
                     animationDuration={800}
@@ -182,11 +271,7 @@ export function StatsChart({
                     stroke="var(--card)"
                     strokeWidth={1}
                     label={renderCustomizedLabel}
-                    labelLine={{
-                      stroke: 'var(--foreground)',
-                      strokeWidth: 1,
-                      strokeOpacity: 0.5,
-                    }}
+                    labelLine={renderCustomizedLabelLine}
                     onClick={(entry: any) => handleCategoryClick(entry.payload?.id || entry.id)}
                     className={!selectedCategoryId ? "cursor-pointer" : ""}
                   >
