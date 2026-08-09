@@ -2,8 +2,12 @@
 
 import { useState } from 'react'
 import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer } from 'recharts'
+import { useRouter, useSearchParams, usePathname } from 'next/navigation'
+import { ArrowLeft } from 'lucide-react'
+import { formatDate } from '@/utils/format'
 
 type ChartData = {
+  id?: string
   name: string
   value: number
   color: string
@@ -17,13 +21,27 @@ const COLORS = [
 export function StatsChart({ 
   expenseData, 
   incomeData,
-  currency 
+  totalExpense,
+  totalIncome,
+  currency,
+  selectedCategoryId,
+  selectedCategoryName,
+  categoryTransactions,
 }: { 
   expenseData: ChartData[]
   incomeData: ChartData[]
+  totalExpense: number
+  totalIncome: number
   currency: string
+  selectedCategoryId?: string
+  selectedCategoryName?: string
+  categoryTransactions?: any[]
 }) {
   const [view, setView] = useState<'expense' | 'income'>('expense')
+  const [selectedSubCategoryId, setSelectedSubCategoryId] = useState<string | null>(null)
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const pathname = usePathname()
 
   const currentData = view === 'expense' ? expenseData : incomeData
   const total = currentData.reduce((sum, item) => sum + item.value, 0)
@@ -36,78 +54,225 @@ export function StatsChart({
     }).format(value)
   }
 
+
+  const formatTotal = (value: number) => {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: currency,
+    }).format(value)
+  }
+
+  const renderCustomizedLabel = (props: any) => {
+    const { cx, cy, midAngle, outerRadius, percent, name, fill } = props;
+    const RADIAN = Math.PI / 180;
+    
+    // Positioning logic to put labels on the outside
+    const radius = outerRadius * 1.2;
+    const x = cx + radius * Math.cos(-midAngle * RADIAN);
+    const y = cy + radius * Math.sin(-midAngle * RADIAN);
+    const textAnchor = x > cx ? 'start' : 'end';
+    
+    if (percent < 0.02) return null; // Don't show labels for tiny slices
+
+    return (
+      <g>
+        <text 
+          x={x} 
+          y={y - 8} 
+          fill="var(--foreground)" 
+          textAnchor={textAnchor} 
+          dominantBaseline="central"
+          className="text-xs font-semibold"
+        >
+          {name.length > 15 ? name.substring(0, 15) + '...' : name}
+        </text>
+        <text 
+          x={x} 
+          y={y + 8} 
+          fill="var(--foreground)" 
+          textAnchor={textAnchor} 
+          dominantBaseline="central"
+          className="text-xs"
+        >
+          {`${(percent * 100).toFixed(1)} %`}
+        </text>
+      </g>
+    );
+  };
+
+  const handleCategoryClick = (id?: string) => {
+    if (!id) return;
+    if (selectedCategoryId) {
+      // Toggle sub-category selection
+      setSelectedSubCategoryId(prev => prev === id ? null : id)
+      return;
+    }
+    const newParams = new URLSearchParams(searchParams.toString())
+    newParams.set('categoryId', id)
+    router.push(`${pathname}?${newParams.toString()}`, { scroll: false })
+  }
+
+  const handleBackClick = () => {
+    setSelectedSubCategoryId(null)
+    const newParams = new URLSearchParams(searchParams.toString())
+    newParams.delete('categoryId')
+    router.push(`${pathname}?${newParams.toString()}`, { scroll: false })
+  }
+
   return (
-    <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden flex flex-col h-[500px]">
-      <div className="px-6 py-4 border-b border-border bg-muted/30 flex items-center justify-between">
-        <h3 className="font-semibold text-lg text-foreground">Spending by Category</h3>
-        
-        <div className="flex bg-muted rounded-md p-1">
-          <button
-            onClick={() => setView('expense')}
-            className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors ${
-              view === 'expense' 
-                ? 'bg-background text-foreground shadow-sm' 
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Expenses
-          </button>
-          <button
-            onClick={() => setView('income')}
-            className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors ${
-              view === 'income' 
-                ? 'bg-background text-foreground shadow-sm' 
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Incomes
-          </button>
-        </div>
+    <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden flex flex-col">
+      {/* Tabs */}
+      <div className="flex border-b border-border">
+        <button
+          onClick={() => setView('income')}
+          className={`flex-1 py-4 px-2 text-center text-sm font-medium transition-colors border-b-2 ${
+            view === 'income' 
+              ? 'border-primary text-foreground' 
+              : 'border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/30'
+          }`}
+        >
+          Income <span className="font-semibold ml-1">{formatTotal(totalIncome)}</span>
+        </button>
+        <button
+          onClick={() => setView('expense')}
+          className={`flex-1 py-4 px-2 text-center text-sm font-medium transition-colors border-b-2 ${
+            view === 'expense' 
+              ? 'border-destructive text-foreground' 
+              : 'border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/30'
+          }`}
+        >
+          Expenses <span className="font-semibold ml-1">{formatTotal(totalExpense)}</span>
+        </button>
       </div>
 
-      <div className="flex-1 p-6 flex flex-col min-h-0">
+      <div className="p-0 sm:p-6 flex flex-col min-h-0">
+        {selectedCategoryId && (
+          <div className="flex items-center gap-2 p-4 sm:p-0 sm:pb-4 border-b border-border sm:border-0 mb-2">
+            <button 
+              onClick={handleBackClick}
+              className="p-1.5 hover:bg-muted rounded-md transition-colors text-muted-foreground hover:text-foreground"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div>
+              <h3 className="font-semibold text-lg leading-none">Breakdown</h3>
+              <p className="text-sm text-muted-foreground">{selectedCategoryName}</p>
+            </div>
+          </div>
+        )}
+
         {currentData.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center">
+          <div className="py-20 flex items-center justify-center">
             <p className="text-muted-foreground">No data available for this period.</p>
           </div>
         ) : (
           <>
-            <div className="mb-2 text-center sm:text-left shrink-0">
-              <p className="text-sm text-muted-foreground capitalize">Total {view}</p>
-              <p className="text-2xl font-bold text-foreground">{formatTooltip(total)}</p>
-            </div>
-            
-            <div className="flex-1 min-h-0">
+            <div className="h-[300px] w-full mt-4 mb-2">
               <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={currentData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius="60%"
-                  outerRadius="80%"
-                  paddingAngle={2}
-                  dataKey="value"
-                  animationDuration={800}
-                  animationBegin={0}
-                >
-                  {currentData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color || COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip 
-                  formatter={(value: any) => [formatTooltip(Number(value)), 'Amount']}
-                  contentStyle={{ borderRadius: '8px', border: '1px solid var(--border)', backgroundColor: 'var(--card)', color: 'var(--foreground)' }}
-                  itemStyle={{ color: 'var(--foreground)', fontWeight: 500 }}
-                />
-                <Legend 
-                  verticalAlign="bottom" 
-                  height={36}
-                  iconType="circle"
-                />
-              </PieChart>
-            </ResponsiveContainer>
+                <PieChart>
+                  <Pie
+                    data={currentData}
+                    cx="50%"
+                    cy="50%"
+                    outerRadius="70%"
+                    paddingAngle={0}
+                    dataKey="value"
+                    animationDuration={800}
+                    animationBegin={0}
+                    stroke="var(--card)"
+                    strokeWidth={1}
+                    label={renderCustomizedLabel}
+                    labelLine={{
+                      stroke: 'var(--foreground)',
+                      strokeWidth: 1,
+                      strokeOpacity: 0.5,
+                    }}
+                    onClick={(entry: any) => handleCategoryClick(entry.payload?.id || entry.id)}
+                    className={!selectedCategoryId ? "cursor-pointer" : ""}
+                  >
+                    {currentData.map((entry, index) => (
+                      <Cell 
+                        key={`cell-${index}`} 
+                        fill={entry.color || COLORS[index % COLORS.length]}
+                      />
+                    ))}
+                  </Pie>
+                  <Tooltip 
+                    formatter={(value: any) => [formatTooltip(Number(value)), 'Amount']}
+                    contentStyle={{ borderRadius: '8px', border: '1px solid var(--border)', backgroundColor: 'var(--card)', color: 'var(--foreground)' }}
+                    itemStyle={{ color: 'var(--foreground)', fontWeight: 500 }}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
             </div>
+
+            {/* Custom List Legend */}
+            <div className="border-t border-border mt-4 flex flex-col divide-y divide-border">
+              {currentData.map((entry, index) => {
+                const percent = (entry.value / total) * 100;
+                return (
+                  <div 
+                    key={index} 
+                    onClick={() => handleCategoryClick(entry.id)}
+                    className={`flex items-center justify-between py-4 px-4 sm:px-2 transition-colors cursor-pointer hover:bg-muted/30 ${selectedSubCategoryId && selectedSubCategoryId !== entry.id ? 'opacity-50' : ''}`}
+                  >
+                    <div className="flex items-center gap-3 md:gap-4 flex-1">
+                      <div 
+                        className="w-12 py-1 text-center text-xs font-semibold rounded shrink-0 text-white shadow-sm"
+                        style={{ backgroundColor: entry.color }}
+                      >
+                        {Math.round(percent)}%
+                      </div>
+                      <span className="text-sm font-medium text-foreground truncate">{entry.name}</span>
+                    </div>
+                    <div className="text-right pl-2 shrink-0">
+                      <span className="text-sm font-medium text-foreground">
+                        {formatTooltip(entry.value)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Transactions List */}
+            {selectedCategoryId && categoryTransactions && categoryTransactions.length > 0 && (
+              <div className="mt-8 border-t border-border pt-6">
+                <h3 className="font-semibold text-lg px-4 sm:px-0 mb-4">
+                  {selectedSubCategoryId 
+                    ? `Transactions (${currentData.find(d => d.id === selectedSubCategoryId)?.name})` 
+                    : 'All Category Transactions'
+                  }
+                </h3>
+                <div className="flex flex-col divide-y divide-border">
+                  {(selectedSubCategoryId 
+                    ? categoryTransactions.filter(tx => tx.category_id === selectedSubCategoryId) 
+                    : categoryTransactions
+                  ).map((tx) => (
+                    <div key={tx.id} className="flex flex-col sm:flex-row sm:items-center justify-between py-3 px-4 sm:px-2 hover:bg-muted/10 transition-colors">
+                      <div className="flex-1 min-w-0 mb-1 sm:mb-0">
+                        <p className="text-sm font-medium text-foreground truncate">
+                          {tx.note || tx.account?.name || 'Transaction'}
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {formatDate(tx.transaction_date)} • {tx.account?.name}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className={`text-sm font-medium ${tx.type === 'expense' ? 'text-foreground' : 'text-success'}`}>
+                          {tx.type === 'expense' ? '-' : '+'}{formatTooltip(Number(tx.amount))}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                  {selectedSubCategoryId && categoryTransactions.filter(tx => tx.category_id === selectedSubCategoryId).length === 0 && (
+                    <div className="py-8 text-center text-muted-foreground text-sm">
+                      No transactions found for this sub-category.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>

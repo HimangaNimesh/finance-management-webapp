@@ -15,6 +15,7 @@ export default async function StatsPage(props: { searchParams: SearchParams }) {
   const supabase = await createClient()
   
   const periodIdParam = searchParams.periodId as string | undefined
+  const categoryIdParam = searchParams.categoryId as string | undefined
 
   // Fetch all budget periods for the selector
   const { data: periods } = await supabase
@@ -51,7 +52,7 @@ export default async function StatsPage(props: { searchParams: SearchParams }) {
   // Fetch transactions for this period
   const { data: transactions } = await supabase
     .from('transactions')
-    .select('amount, type, category_id, category:categories(name)')
+    .select('id, amount, type, category_id, note, transaction_date, account:accounts!transactions_account_id_fkey(name)')
     .eq('workspace_id', workspaceId)
     .eq('budget_period_id', currentPeriod.id)
 
@@ -59,13 +60,47 @@ export default async function StatsPage(props: { searchParams: SearchParams }) {
   const expenseMap = new Map<string, number>()
   const incomeMap = new Map<string, number>()
 
-  transactions?.forEach(tx => {
+  // Fetch categories to resolve main categories
+  const { data: categories } = await supabase
+    .from('categories')
+    .select('id, name, parent_category_id')
+    .eq('workspace_id', workspaceId)
+    
+  const categoriesById = new Map(categories?.map(c => [c.id, c]))
+
+  // Filter transactions if a category is selected
+  const isCategoryMatch = (txCategoryId: string | null) => {
+    if (!txCategoryId || !categoryIdParam) return false;
+    if (txCategoryId === categoryIdParam) return true;
+    const cat = categoriesById.get(txCategoryId);
+    return cat?.parent_category_id === categoryIdParam;
+  }
+
+  const activeTransactions = categoryIdParam 
+    ? transactions?.filter(tx => isCategoryMatch(tx.category_id)) || []
+    : transactions || [];
+
+  activeTransactions.forEach(tx => {
     const amount = Number(tx.amount)
-    // TypeScript workaround since Supabase might type joined data as an array
-    const catName = Array.isArray(tx.category) 
-      ? tx.category[0]?.name 
-      : (tx.category as any)?.name || 'Uncategorized'
-      
+    
+    // Resolve category name based on drill-down state
+    let catName = 'Uncategorized'
+    const category = tx.category_id ? categoriesById.get(tx.category_id) : null
+    
+    if (category) {
+      if (categoryIdParam) {
+        // In drill-down view, show the specific sub-category name
+        catName = category.name;
+      } else {
+        // In main view, roll up to parent category
+        if (category.parent_category_id) {
+          catName = categoriesById.get(category.parent_category_id)?.name || category.name
+        } else {
+          catName = category.name
+        }
+      }
+    }
+
     if (tx.type === 'expense') {
       expenseMap.set(catName, (expenseMap.get(catName) || 0) + amount)
     } else if (tx.type === 'income') {
@@ -73,23 +108,36 @@ export default async function StatsPage(props: { searchParams: SearchParams }) {
     }
   })
 
+  // Format data into an array of { id, name, value, color }
+  const formatData = (map: Map<string, number>) => {
+    return Array.from(map.entries())
+      .map(([name, value], index) => {
+        // Find category ID for the drill-down URL
+        // If we are in drill-down mode, we don't strictly need it, but it's good to have
+        const categoryId = Array.from(categoriesById.values()).find(c => c.name === name)?.id;
+        
+        return {
+          id: categoryId,
+          name,
+          value,
+          color: COLORS[index % COLORS.length]
+        }
+      })
+      .sort((a, b) => b.value - a.value) // Sort by largest value
+  }
+
   const COLORS = [
     '#0ea5e9', '#8b5cf6', '#f43f5e', '#f59e0b', '#10b981', 
     '#ec4899', '#6366f1', '#14b8a6', '#f97316', '#84cc16'
   ]
 
-  const formatData = (map: Map<string, number>) => {
-    return Array.from(map.entries())
-      .map(([name, value], index) => ({
-        name,
-        value,
-        color: COLORS[index % COLORS.length]
-      }))
-      .sort((a, b) => b.value - a.value) // Sort by largest value
-  }
+
 
   const expenseData = formatData(expenseMap)
   const incomeData = formatData(incomeMap)
+
+  const totalExpense = expenseData.reduce((sum, item) => sum + item.value, 0)
+  const totalIncome = incomeData.reduce((sum, item) => sum + item.value, 0)
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -112,7 +160,12 @@ export default async function StatsPage(props: { searchParams: SearchParams }) {
       <StatsChart 
         expenseData={expenseData}
         incomeData={incomeData}
+        totalExpense={totalExpense}
+        totalIncome={totalIncome}
         currency={currency}
+        selectedCategoryId={categoryIdParam}
+        selectedCategoryName={categoryIdParam ? categoriesById.get(categoryIdParam)?.name : undefined}
+        categoryTransactions={categoryIdParam ? activeTransactions : undefined}
       />
     </div>
   )
