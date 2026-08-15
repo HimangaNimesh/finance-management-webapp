@@ -13,7 +13,8 @@ import {
   LogOut,
   Menu,
   X,
-  PieChart
+  PieChart,
+  Utensils
 } from 'lucide-react'
 import { signout } from '@/app/auth/actions'
 import { WorkspaceSwitcher, type Workspace } from './WorkspaceSwitcher'
@@ -24,6 +25,7 @@ const navItems = [
   { name: 'Transactions', href: '/transactions', icon: ArrowRightLeft },
   { name: 'Accounts', href: '/accounts', icon: Landmark },
   { name: 'Categories', href: '/categories', icon: Tags },
+  { name: 'Meals', href: '/meals', icon: Utensils },
   { name: 'Stats', href: '/stats', icon: PieChart },
   { name: 'Settings', href: '/settings', icon: Settings },
 ]
