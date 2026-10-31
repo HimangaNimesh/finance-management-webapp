@@ -41,9 +41,14 @@ export default async function LoginPage(props: { searchParams: Promise<{ message
             </div>
 
             <div>
-              <label className="block text-sm font-medium leading-6 text-foreground" htmlFor="password">
-                Password
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="block text-sm font-medium leading-6 text-foreground" htmlFor="password">
+                  Password
+                </label>
+                <Link href="/forgot-password" className="text-sm font-medium text-primary hover:text-indigo-500 transition-colors">
+                  Forgot password?
+                </Link>
+              </div>
               <div className="mt-2">
                 <input
                   id="password"

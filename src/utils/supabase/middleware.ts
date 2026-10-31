@@ -31,7 +31,7 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  const publicRoutes = ['/login', '/signup', '/']
+  const publicRoutes = ['/login', '/signup', '/', '/forgot-password', '/reset-password', '/auth/callback']
 
   const isServerAction = request.headers.get("next-action") !== null
 
