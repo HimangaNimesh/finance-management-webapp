@@ -62,14 +62,24 @@ export async function forgotPassword(formData: FormData) {
   const email = formData.get('email') as string
 
   const headersList = await headers()
-  const origin = headersList.get('origin') ?? ''
+  // `origin` can be null in server actions; fall back to constructing from host
+  const origin =
+    headersList.get('origin') ??
+    (() => {
+      const host = headersList.get('host') ?? 'localhost:3000'
+      const proto = host.startsWith('localhost') ? 'http' : 'https'
+      return `${proto}://${host}`
+    })()
 
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${origin}/auth/callback?next=/reset-password`,
   })
 
   if (error) {
-    redirect('/forgot-password?message=Could not send reset email. Please try again.')
+    console.error('[forgotPassword] Supabase error:', error.message)
+    redirect(
+      `/forgot-password?message=${encodeURIComponent(error.message || 'Could not send reset email. Please try again.')}`
+    )
   }
 
   redirect('/forgot-password?message=Check your email for a password reset link&success=true')
