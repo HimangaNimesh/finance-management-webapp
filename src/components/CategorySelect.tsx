@@ -13,14 +13,22 @@ type Category = {
 export function CategorySelect({ 
   categories, 
   defaultValue,
-  transactionType // 'income' | 'expense' | 'transfer'
+  transactionType, // 'income' | 'expense' | 'transfer'
+  value,           // controlled value (for bulk rows)
+  onChange,        // controlled onChange (for bulk rows)
+  name = 'category_id',
 }: { 
   categories: Category[] | null
   defaultValue?: string
   transactionType?: string
+  value?: string
+  onChange?: (id: string) => void
+  name?: string
 }) {
+  const isControlled = onChange !== undefined
   const [isOpen, setIsOpen] = useState(false)
-  const [selectedId, setSelectedId] = useState<string>(defaultValue || '')
+  const [internalId, setInternalId] = useState<string>(defaultValue || '')
+  const selectedId = isControlled ? (value ?? '') : internalId
   const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({})
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -59,13 +67,15 @@ export function CategorySelect({
   }
 
   const selectCategory = (id: string) => {
-    setSelectedId(id)
+    if (!isControlled) setInternalId(id)
+    onChange?.(id)
     setIsOpen(false)
   }
 
   return (
     <div className="relative" ref={containerRef}>
-      <input type="hidden" name="category_id" value={selectedId} />
+      {/* Only emit a hidden input in uncontrolled (form-submit) mode */}
+      {!isControlled && <input type="hidden" name={name} value={selectedId} />}
       
       <button
         type="button"

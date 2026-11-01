@@ -289,3 +289,56 @@ export async function getMoreTransactions(offset: number, accountId?: string) {
 
   return transactions || []
 }
+
+export async function addBulkTransactions(formData: FormData) {
+  const { workspaceId } = await getActiveWorkspace()
+  const supabase = await createClient()
+
+  const type = formData.get('type') as string
+  const account_id = formData.get('account_id') as string
+  const transaction_date = formData.get('transaction_date') as string
+  const rowsJson = formData.get('rows') as string
+
+  type RowData = { id: number; category_id: string; amount: string; note: string }
+  const rows: RowData[] = JSON.parse(rowsJson || '[]')
+
+  // Skip rows with no amount
+  const validRows = rows.filter(r => parseFloat(r.amount) > 0)
+  if (validRows.length === 0) return
+
+  // Look up budget period once (all rows share the same date)
+  let budget_period_id = null
+  const { data: matchingPeriod } = await supabase
+    .from('budget_periods')
+    .select('id')
+    .eq('workspace_id', workspaceId)
+    .lte('start_date', transaction_date)
+    .gte('end_date', transaction_date)
+    .limit(1)
+    .maybeSingle()
+  if (matchingPeriod) budget_period_id = matchingPeriod.id
+
+  const userId = (await supabase.auth.getUser()).data.user?.id
+
+  const insertData = validRows.map(row => ({
+    workspace_id: workspaceId,
+    account_id,
+    type,
+    amount: parseFloat(row.amount),
+    transaction_date,
+    category_id: row.category_id || null,
+    budget_period_id,
+    note: row.note || null,
+    has_atm_fee: false,
+    created_by: userId,
+  }))
+
+  const { error } = await supabase.from('transactions').insert(insertData)
+  if (error) throw new Error('Failed to create bulk transactions: ' + error.message)
+
+  revalidatePath('/transactions')
+  revalidatePath('/dashboard')
+  revalidatePath('/budget')
+  revalidatePath('/accounts')
+}
+

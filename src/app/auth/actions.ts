@@ -77,9 +77,18 @@ export async function forgotPassword(formData: FormData) {
 
   if (error) {
     console.error('[forgotPassword] Supabase error:', error.message)
-    redirect(
-      `/forgot-password?message=${encodeURIComponent(error.message || 'Could not send reset email. Please try again.')}`
-    )
+
+    const isRateLimit =
+      error.message.toLowerCase().includes('rate limit') ||
+      error.message.toLowerCase().includes('email rate') ||
+      error.message.toLowerCase().includes('too many requests') ||
+      error.status === 429
+
+    const friendlyMessage = isRateLimit
+      ? 'Too many reset emails sent. Please wait an hour before trying again, or contact support.'
+      : error.message || 'Could not send reset email. Please try again.'
+
+    redirect(`/forgot-password?message=${encodeURIComponent(friendlyMessage)}`)
   }
 
   redirect('/forgot-password?message=Check your email for a password reset link&success=true')
