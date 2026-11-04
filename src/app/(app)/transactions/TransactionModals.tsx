@@ -239,7 +239,7 @@ export function TransactionModals({ accounts, categories, isFab = false }: { acc
                 <input type="hidden" name="rows" value={JSON.stringify(bulkRows)} />
 
                 {/* Row list */}
-                <div className="border border-border rounded-lg divide-y divide-border/50">
+                <div className="border border-border rounded-lg divide-y divide-border/50 max-h-[400px] overflow-y-auto">
                   {bulkRows.map((row, idx) => (
                       <div key={row.id} className="px-3 py-2.5 space-y-2 sm:space-y-0 sm:flex sm:items-center sm:gap-2">
 
