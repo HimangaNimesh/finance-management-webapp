@@ -1,8 +1,8 @@
 import { createClient } from '@/utils/supabase/server'
 import { getActiveWorkspace } from '@/utils/workspace'
-import { createBudgetPeriod } from './actions'
-import { SubmitButton } from '@/components/SubmitButton'
-import { WalletCards, AlertCircle } from 'lucide-react'
+import { ensureActiveBudgetPeriod } from '@/utils/budget-period'
+import { WalletCards } from 'lucide-react'
+import Link from 'next/link'
 import { formatCurrency, formatDate } from '@/utils/format'
 import { SetAllocationModal } from './SetAllocationModal'
 import { AllocationProgressBar } from './AllocationProgressBar'
@@ -11,13 +11,8 @@ export default async function BudgetPage() {
   const { workspaceId, currency } = await getActiveWorkspace()
   const supabase = await createClient()
 
-  // Fetch active budget period
-  const { data: activePeriod } = await supabase
-    .from('budget_periods')
-    .select('*')
-    .eq('workspace_id', workspaceId)
-    .eq('is_active', true)
-    .single()
+  // Ensure and fetch active budget period
+  const activePeriod = await ensureActiveBudgetPeriod(supabase, workspaceId)
 
   // Fetch categories (expenses only)
   const { data: categories } = await supabase
@@ -103,22 +98,18 @@ export default async function BudgetPage() {
       </div>
 
       {!activePeriod ? (
-        <div className="bg-card border border-border rounded-xl p-8 max-w-xl mx-auto shadow-sm">
-          <div className="text-center mb-6">
-            <WalletCards className="w-12 h-12 text-primary mx-auto mb-4" />
-            <h2 className="text-2xl font-bold text-foreground">Start a New Budget</h2>
-            <p className="text-muted-foreground mt-2">You don't have an active budget period. Create one to start tracking your allocations.</p>
-          </div>
-          <form action={createBudgetPeriod} className="space-y-4">
-            <div>
-              <label htmlFor="start_date" className="block text-sm font-medium text-foreground mb-1">Start Date</label>
-              <input type="date" id="start_date" name="start_date" required className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary" />
-              <p className="text-xs text-muted-foreground mt-1">The budget period will automatically span one full month from this date.</p>
-            </div>
-            <SubmitButton type="submit" pendingText="Saving..." className="w-full bg-primary text-primary-foreground font-medium rounded-md py-2 px-4 hover:bg-indigo-500 transition-colors mt-4">
-              Start Budget Period
-            </SubmitButton>
-          </form>
+        <div className="bg-card border border-border rounded-xl p-8 max-w-xl mx-auto shadow-sm text-center">
+          <WalletCards className="w-12 h-12 text-primary mx-auto mb-4" />
+          <h2 className="text-2xl font-bold text-foreground">No Active Budget Period</h2>
+          <p className="text-muted-foreground mt-2 mb-6">
+            Configure your Budget Starting Date in Settings so monthly budget periods start automatically.
+          </p>
+          <Link
+            href="/settings"
+            className="inline-block bg-primary text-primary-foreground font-medium rounded-md py-2 px-4 hover:bg-indigo-500 transition-colors"
+          >
+            Go to Settings
+          </Link>
         </div>
       ) : (
         <div className="space-y-6">

@@ -1,5 +1,6 @@
 import { createClient } from '@/utils/supabase/server'
 import { getActiveWorkspace } from '@/utils/workspace'
+import { ensureActiveBudgetPeriod, getTodayYmd } from '@/utils/budget-period'
 import { StatsChart } from './StatsChart'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
@@ -17,11 +18,16 @@ export default async function StatsPage(props: { searchParams: SearchParams }) {
   const periodIdParam = searchParams.periodId as string | undefined
   const categoryIdParam = searchParams.categoryId as string | undefined
 
-  // Fetch all budget periods for the selector
+  // Ensure active budget period exists for the current cycle
+  const today = getTodayYmd()
+  await ensureActiveBudgetPeriod(supabase, workspaceId, today)
+
+  // Fetch all budget periods up to today for the selector
   const { data: periods } = await supabase
     .from('budget_periods')
     .select('*')
     .eq('workspace_id', workspaceId)
+    .lte('start_date', today)
     .order('start_date', { ascending: false })
 
   if (!periods || periods.length === 0) {

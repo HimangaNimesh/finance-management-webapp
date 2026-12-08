@@ -1,13 +1,15 @@
 import { createClient } from '@/utils/supabase/server'
 import { getActiveWorkspace } from '@/utils/workspace'
 import { removeMember, updateCurrency, updateProfileName, renameWorkspace, updateTransferFee, updateAtmFee } from './actions'
-import { createBudgetPeriod } from '@/app/(app)/budget/actions'
+import { ensureActiveBudgetPeriod, getWorkspaceBudgetStartDay } from '@/utils/budget-period'
 import { SubmitButton } from '@/components/SubmitButton'
 import { InviteForm } from './InviteForm'
-import { Users, Mail, UserMinus, ShieldAlert, Calendar } from 'lucide-react'
+import { BudgetStartDayForm } from './BudgetStartDayForm'
+import { ExcludedAccountsForm } from './ExcludedAccountsForm'
+import { Users, UserMinus, ShieldAlert } from 'lucide-react'
 
 export default async function SettingsPage() {
-  const { workspaceId, workspaceName, currency, transferFeeAmount, atmFeeAmount } = await getActiveWorkspace()
+  const { workspaceId, workspaceName, currency, transferFeeAmount, atmFeeAmount, excludedTotalAccountIds } = await getActiveWorkspace()
   const supabase = await createClient()
 
   const { data: { user } } = await supabase.auth.getUser()
@@ -21,6 +23,22 @@ export default async function SettingsPage() {
 
   // Find if current user is owner
   const isOwner = members?.some(m => m.user_id === user?.id && m.role === 'owner')
+
+  const [{ startDay: budgetStartDay }, activePeriod, { data: accounts }] = await Promise.all([
+    getWorkspaceBudgetStartDay(supabase, workspaceId),
+    ensureActiveBudgetPeriod(supabase, workspaceId),
+    supabase
+      .from('accounts')
+      .select('id, name, type, bank_name, current_balance, is_savings_account')
+      .eq('workspace_id', workspaceId)
+      .order('created_at', { ascending: true }),
+  ])
+
+  const workspaceAccounts = accounts || []
+  const initialExcludedIds =
+    excludedTotalAccountIds !== null
+      ? excludedTotalAccountIds
+      : workspaceAccounts.filter((a) => a.is_savings_account).map((a) => a.id)
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
@@ -201,33 +219,27 @@ export default async function SettingsPage() {
       </div>
 
       <div className="bg-card border border-border rounded-xl p-6 shadow-sm">
-        <h2 className="text-xl font-semibold text-foreground mb-1">Budget Period</h2>
-        <p className="text-sm text-muted-foreground mb-4">Start a new budget period for this workspace. This will deactivate the current one.</p>
+        <h2 className="text-xl font-semibold text-foreground mb-1">Budget Starting Date</h2>
+        <p className="text-sm text-muted-foreground mb-4">Choose the day of the month each budget period automatically starts on for future months.</p>
 
-        <form action={createBudgetPeriod} className="flex flex-col sm:flex-row gap-4 items-start sm:items-end">
-          <div className="flex-1 w-full sm:max-w-xs">
-            <label htmlFor="start_date" className="block text-sm font-medium text-foreground mb-1">Start Date</label>
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-primary/10 rounded-full text-primary shrink-0">
-                <Calendar className="w-5 h-5" />
-              </div>
-              <input 
-                type="date" 
-                id="start_date" 
-                name="start_date" 
-                required 
-                disabled={!isOwner}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed" 
-              />
-            </div>
-            <p className="text-xs text-muted-foreground mt-2 ml-12">Automatically spans one full month.</p>
-          </div>
-          {isOwner && (
-            <SubmitButton type="submit" pendingText="Starting..." className="w-full sm:w-auto bg-secondary text-secondary-foreground font-medium rounded-md py-2 px-4 hover:bg-secondary/80 transition-colors shrink-0">
-              Start New Period
-            </SubmitButton>
-          )}
-        </form>
+        <BudgetStartDayForm
+          key={workspaceId}
+          defaultDay={budgetStartDay}
+          isOwner={!!isOwner}
+          activePeriodLabel={activePeriod?.label ?? null}
+        />
+      </div>
+
+      <div className="bg-card border border-border rounded-xl p-6 shadow-sm">
+        <h2 className="text-xl font-semibold text-foreground mb-1">Total Balance Accounts</h2>
+        <p className="text-sm text-muted-foreground mb-4">Check any accounts you want to exclude when calculating the Total Balance on your Dashboard.</p>
+
+        <ExcludedAccountsForm
+          key={workspaceId}
+          accounts={workspaceAccounts}
+          initialExcludedIds={initialExcludedIds}
+          currency={currency}
+        />
       </div>
 
       {isOwner && (

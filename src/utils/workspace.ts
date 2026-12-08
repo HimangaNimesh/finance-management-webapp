@@ -33,6 +33,14 @@ export async function getActiveWorkspace() {
     }
   }
 
+  const rawExcludedMap = user.user_metadata?.excluded_total_accounts as
+    | Record<string, unknown>
+    | undefined
+  const rawWorkspaceExcluded = rawExcludedMap?.[activeMember.workspace_id]
+  const excludedTotalAccountIds = Array.isArray(rawWorkspaceExcluded)
+    ? rawWorkspaceExcluded.filter((id): id is string => typeof id === 'string')
+    : null
+
   return {
     workspaceId: activeMember.workspace_id,
     // @ts-ignore
@@ -42,6 +50,7 @@ export async function getActiveWorkspace() {
     // @ts-ignore
     transferFeeAmount: (activeMember.workspaces?.transfer_fee_amount as number) || 0,
     // @ts-ignore
-    atmFeeAmount: (activeMember.workspaces?.atm_fee_amount as number) || 30.00
+    atmFeeAmount: (activeMember.workspaces?.atm_fee_amount as number) || 30.00,
+    excludedTotalAccountIds,
   }
 }

@@ -358,6 +358,7 @@ export type Database = {
       workspaces: {
         Row: {
           atm_fee_amount: number
+          budget_start_day: number
           created_at: string
           currency: string
           id: string
@@ -366,6 +367,7 @@ export type Database = {
         }
         Insert: {
           atm_fee_amount?: number
+          budget_start_day?: number
           created_at?: string
           currency?: string
           id?: string
@@ -374,6 +376,7 @@ export type Database = {
         }
         Update: {
           atm_fee_amount?: number
+          budget_start_day?: number
           created_at?: string
           currency?: string
           id?: string

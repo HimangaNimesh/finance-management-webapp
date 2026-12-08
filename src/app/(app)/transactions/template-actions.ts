@@ -2,6 +2,7 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { getActiveWorkspace } from '@/utils/workspace'
+import { ensureActiveBudgetPeriod, getTodayYmd } from '@/utils/budget-period'
 import { revalidatePath } from 'next/cache'
 
 export async function createTemplate(formData: FormData) {
@@ -68,7 +69,8 @@ export async function executeTemplate(templateId: string) {
   // 2. Determine budget period for expenses
   let budgetPeriodId = null
   if (template.type === 'expense' || template.type === 'income') {
-    const today = new Date().toISOString().split('T')[0]
+    const today = getTodayYmd()
+    await ensureActiveBudgetPeriod(supabase, workspaceId, today)
     const { data: period } = await supabase
       .from('budget_periods')
       .select('id')

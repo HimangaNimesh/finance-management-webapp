@@ -29,6 +29,8 @@ export async function addAccount(formData: FormData) {
   }
 
   revalidatePath('/accounts')
+  revalidatePath('/dashboard')
+  revalidatePath('/settings')
 }
 
 export async function deleteAccount(accountId: string) {
@@ -46,6 +48,8 @@ export async function deleteAccount(accountId: string) {
   }
 
   revalidatePath('/accounts')
+  revalidatePath('/dashboard')
+  revalidatePath('/settings')
 }
 
 export async function editAccount(formData: FormData) {
@@ -92,4 +96,6 @@ export async function editAccount(formData: FormData) {
   }
 
   revalidatePath('/accounts')
+  revalidatePath('/dashboard')
+  revalidatePath('/settings')
 }

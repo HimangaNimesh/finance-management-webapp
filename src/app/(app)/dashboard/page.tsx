@@ -1,5 +1,6 @@
 import { createClient } from '@/utils/supabase/server'
 import { getActiveWorkspace } from '@/utils/workspace'
+import { ensureActiveBudgetPeriod } from '@/utils/budget-period'
 import { Landmark, TrendingUp, TrendingDown, ArrowRight, AlertCircle, Zap } from 'lucide-react'
 import { formatCurrency, formatDate } from '@/utils/format'
 import { executeTemplate } from '@/app/(app)/transactions/template-actions'
@@ -7,20 +8,23 @@ import { SubmitButton } from '@/components/SubmitButton'
 import Link from 'next/link'
 
 export default async function DashboardPage() {
-  const { workspaceId, workspaceName, currency } = await getActiveWorkspace()
+  const { workspaceId, workspaceName, currency, excludedTotalAccountIds } = await getActiveWorkspace()
   const supabase = await createClient()
 
-  // Accounts Balance (Excluding Savings Accounts)
-  const { data: accounts } = await supabase.from('accounts').select('current_balance, is_savings_account').eq('workspace_id', workspaceId)
-  const totalBalance = accounts?.reduce((sum, acc) => acc.is_savings_account ? sum : sum + Number(acc.current_balance), 0) || 0
+  // Accounts Balance (Excluding configured accounts, defaulting to savings accounts)
+  const { data: accounts } = await supabase
+    .from('accounts')
+    .select('id, current_balance, is_savings_account')
+    .eq('workspace_id', workspaceId)
+  const excludedSet = excludedTotalAccountIds !== null ? new Set(excludedTotalAccountIds) : null
+  const totalBalance =
+    accounts?.reduce((sum, acc) => {
+      const isExcluded = excludedSet ? excludedSet.has(acc.id) : Boolean(acc.is_savings_account)
+      return isExcluded ? sum : sum + Number(acc.current_balance)
+    }, 0) || 0
 
   // Active Budget Period
-  const { data: activePeriod } = await supabase
-    .from('budget_periods')
-    .select('id, label, start_date, end_date')
-    .eq('workspace_id', workspaceId)
-    .eq('is_active', true)
-    .single()
+  const activePeriod = await ensureActiveBudgetPeriod(supabase, workspaceId)
 
   let totalAllocated = 0
   let totalSpent = 0

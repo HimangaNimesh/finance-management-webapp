@@ -2,6 +2,7 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { getActiveWorkspace } from '@/utils/workspace'
+import { ensureActiveBudgetPeriod } from '@/utils/budget-period'
 import { revalidatePath } from 'next/cache'
 
 export async function addTransaction(formData: FormData) {
@@ -20,6 +21,7 @@ export async function addTransaction(formData: FormData) {
   // Find active budget period if applicable (only for income/expense)
   let budget_period_id = null
   if (type !== 'transfer') {
+    await ensureActiveBudgetPeriod(supabase, workspaceId)
     const { data: matchingPeriod } = await supabase
       .from('budget_periods')
       .select('id')
@@ -143,6 +145,7 @@ export async function editTransaction(formData: FormData) {
   // Fetch active budget period if applicable
   let budget_period_id = null
   if (type !== 'transfer') {
+    await ensureActiveBudgetPeriod(supabase, workspaceId)
     const { data: matchingPeriod } = await supabase
       .from('budget_periods')
       .select('id')
@@ -307,6 +310,7 @@ export async function addBulkTransactions(formData: FormData) {
   if (validRows.length === 0) return
 
   // Look up budget period once (all rows share the same date)
+  await ensureActiveBudgetPeriod(supabase, workspaceId)
   let budget_period_id = null
   const { data: matchingPeriod } = await supabase
     .from('budget_periods')
